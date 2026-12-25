@@ -94,7 +94,7 @@ func licenseSchemaFieldAttributes() map[string]schema.Attribute {
 			Required:    true,
 			Description: "License field type. One of BOOLEAN, ENUM, LIMIT, NUMBER, STRING.",
 			Validators: []validator.String{
-				licenseFieldTypeValidator{},
+				oneOfValidator{summary: "Invalid License Field Type", names: licenseFieldTypeNames()},
 			},
 		},
 		"description": schema.StringAttribute{
@@ -108,7 +108,7 @@ func licenseSchemaFieldAttributes() map[string]schema.Attribute {
 				"explicit [from, to) window. Every usage report against the field must " +
 				"match this shape.",
 			Validators: []validator.String{
-				licenseUsageShapeValidator{},
+				oneOfValidator{summary: "Invalid Usage Shape", names: licenseUsageShapeNames()},
 			},
 		},
 		"rules": schema.SingleNestedAttribute{

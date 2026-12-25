@@ -57,7 +57,7 @@ func TestAccLicenseTemplate(t *testing.T) {
 				ResourceName:      "anchor_license_template.test",
 				ImportState:       true,
 				ImportStateVerify: true,
-				ImportStateIdFunc: testAccLicenseTemplateImportID,
+				ImportStateIdFunc: testAccImportID("anchor_license_template.test", "id"),
 			},
 			// Update: the values are replaced wholesale.
 			{
@@ -259,7 +259,7 @@ func testAccInstantiateOrganizationLicense(
 		client := testAccProductAPIKeyClient(
 			t, *productID, []string{"organization:create", "organization_license:create"},
 		)
-		ctx := testAccContext(t)
+		ctx := t.Context()
 
 		orgResp, err := client.CreateProductOrganizationWithResponse(
 			ctx, *productID,
@@ -302,7 +302,7 @@ func testAccDeleteOrganization(t *testing.T, productID, organizationID *string) 
 
 		client := testAccProductAPIKeyClient(t, *productID, []string{"organization:delete"})
 		resp, err := client.DeleteProductOrganizationWithResponse(
-			testAccContext(t), *productID, *organizationID,
+			t.Context(), *productID, *organizationID,
 		)
 		if err != nil {
 			t.Fatalf("delete organization: %v", err)
@@ -346,82 +346,32 @@ resource "anchor_license_schema" "test" {
 }
 
 func testAccLicenseTemplateConfig(productName, templateName string, maxFlows int, ssoEnabled bool) string {
-	return fmt.Sprintf(`
-resource "anchor_product" "test" {
-  name        = %[1]q
-  description = "Terraform provider acceptance test."
-}
-
-resource "anchor_license_schema" "test" {
-  product_id = anchor_product.test.id
-
-  fields = [
-    {
-      name        = "max_flows"
-      type        = "LIMIT"
-      usage_shape = "GAUGE"
-      rules = {
-        min = 0
-        max = 100000
-      }
-    },
-    {
-      name = "sso_enabled"
-      type = "BOOLEAN"
-    },
-  ]
-}
-
+	return testAccProductOnlyConfig(productName) + fmt.Sprintf(`
 resource "anchor_license_template" "test" {
   product_id  = anchor_product.test.id
-  name        = %[2]q
+  name        = %[1]q
   description = "Acceptance test tier."
 
   values = jsonencode({
-    max_flows   = %[3]d
-    sso_enabled = %[4]t
+    max_flows   = %[2]d
+    sso_enabled = %[3]t
   })
 
   depends_on = [anchor_license_schema.test]
 }
-`, productName, templateName, maxFlows, ssoEnabled)
+`, templateName, maxFlows, ssoEnabled)
 }
 
 // testAccLicenseTemplateConfigWithArchived is testAccLicenseTemplateConfig plus an explicit
 // archived argument, for the tests whose subject is that attribute. Values are fixed: these
 // tests are about the archived transition, not about what the template holds.
 func testAccLicenseTemplateConfigWithArchived(productName, templateName string, archived bool) string {
-	return fmt.Sprintf(`
-resource "anchor_product" "test" {
-  name        = %[1]q
-  description = "Terraform provider acceptance test."
-}
-
-resource "anchor_license_schema" "test" {
-  product_id = anchor_product.test.id
-
-  fields = [
-    {
-      name        = "max_flows"
-      type        = "LIMIT"
-      usage_shape = "GAUGE"
-      rules = {
-        min = 0
-        max = 100000
-      }
-    },
-    {
-      name = "sso_enabled"
-      type = "BOOLEAN"
-    },
-  ]
-}
-
+	return testAccProductOnlyConfig(productName) + fmt.Sprintf(`
 resource "anchor_license_template" "test" {
   product_id  = anchor_product.test.id
-  name        = %[2]q
+  name        = %[1]q
   description = "Acceptance test tier."
-  archived    = %[3]t
+  archived    = %[2]t
 
   values = jsonencode({
     max_flows   = 100
@@ -430,16 +380,7 @@ resource "anchor_license_template" "test" {
 
   depends_on = [anchor_license_schema.test]
 }
-`, productName, templateName, archived)
-}
-
-func testAccLicenseTemplateImportID(state *terraform.State) (string, error) {
-	res, ok := state.RootModule().Resources["anchor_license_template.test"]
-	if !ok {
-		return "", errors.New("anchor_license_template.test not found in state")
-	}
-
-	return res.Primary.Attributes["product_id"] + ":" + res.Primary.ID, nil
+`, templateName, archived)
 }
 
 // testAccDriftLicenseTemplate edits the template behind Terraform's back.
@@ -459,7 +400,7 @@ func testAccDriftLicenseTemplate(t *testing.T, productID, templateID *string) fu
 		}
 
 		updateResp, err := client.UpdateLicenseTemplateWithResponse(
-			testAccContext(t),
+			t.Context(),
 			*productID,
 			*templateID,
 			nanoclient.UpdateLicenseTemplateJSONRequestBody{
@@ -488,7 +429,7 @@ func testAccArchiveLicenseTemplate(t *testing.T, productID, templateID *string) 
 		client := testAccClient(t)
 
 		archiveResp, err := client.ArchiveLicenseTemplateWithResponse(
-			testAccContext(t),
+			t.Context(),
 			*productID,
 			*templateID,
 		)
@@ -510,7 +451,7 @@ func testAccCheckLicenseTemplateStatus(
 		t.Helper()
 
 		client := testAccClient(t)
-		getResp, err := client.GetLicenseTemplateWithResponse(testAccContext(t), *productID, *templateID)
+		getResp, err := client.GetLicenseTemplateWithResponse(t.Context(), *productID, *templateID)
 		if err != nil {
 			return fmt.Errorf("read license template status: %w", err)
 		}
@@ -538,7 +479,7 @@ func testAccCheckLicenseTemplateDestroyed(t *testing.T) resource.TestCheckFunc {
 			}
 
 			getResp, err := client.GetLicenseTemplateWithResponse(
-				testAccContext(t),
+				t.Context(),
 				res.Primary.Attributes["product_id"],
 				res.Primary.ID,
 			)

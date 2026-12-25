@@ -170,7 +170,7 @@ func testAccDriftLicenseSchema(t *testing.T, productID *string) func() {
 		}
 
 		updateResp, err := client.UpdateLicenseSchemaWithResponse(
-			testAccContext(t),
+			t.Context(),
 			*productID,
 			nanoclient.UpdateLicenseSchemaJSONRequestBody{
 				Description: &description,
@@ -196,7 +196,7 @@ func testAccCheckLicenseSchemaDestroyed(t *testing.T) resource.TestCheckFunc {
 			}
 
 			getResp, err := client.GetLicenseSchemaWithResponse(
-				testAccContext(t),
+				t.Context(),
 				res.Primary.Attributes["product_id"],
 			)
 			if err != nil {

@@ -39,19 +39,19 @@ func TestAccProductResourceTypes(t *testing.T) {
 				ResourceName:      "anchor_product_permission.view",
 				ImportState:       true,
 				ImportStateVerify: true,
-				ImportStateIdFunc: testAccProductPermissionImportID("anchor_product_permission.view"),
+				ImportStateIdFunc: testAccImportID("anchor_product_permission.view", "name"),
 			},
 			{
 				ResourceName:      "anchor_product_role.lead",
 				ImportState:       true,
 				ImportStateVerify: true,
-				ImportStateIdFunc: testAccProductResourceTypeImportID("anchor_product_role.lead"),
+				ImportStateIdFunc: testAccImportID("anchor_product_role.lead", "id"),
 			},
 			{
 				ResourceName:      "anchor_product_resource_type.folder",
 				ImportState:       true,
 				ImportStateVerify: true,
-				ImportStateIdFunc: testAccProductResourceTypeImportID("anchor_product_resource_type.folder"),
+				ImportStateIdFunc: testAccImportID("anchor_product_resource_type.folder", "id"),
 			},
 			{
 				Config: testAccProductResourceTypesConfig(productName, "Folder", false),
@@ -112,22 +112,13 @@ resource "anchor_product_role" "lead" {
 `, productName, folderName, description)
 }
 
-func testAccProductResourceTypeImportID(resourceName string) resource.ImportStateIdFunc {
+// testAccImportID builds product_id:<attribute>, the import identifier of a resource.
+func testAccImportID(resourceName, attribute string) resource.ImportStateIdFunc {
 	return func(state *terraform.State) (string, error) {
 		found, ok := state.RootModule().Resources[resourceName]
 		if !ok {
 			return "", fmt.Errorf("resource %s not found in state", resourceName)
 		}
-		return found.Primary.Attributes["product_id"] + ":" + found.Primary.ID, nil
-	}
-}
-
-func testAccProductPermissionImportID(resourceName string) resource.ImportStateIdFunc {
-	return func(state *terraform.State) (string, error) {
-		found, ok := state.RootModule().Resources[resourceName]
-		if !ok {
-			return "", fmt.Errorf("resource %s not found in state", resourceName)
-		}
-		return found.Primary.Attributes["product_id"] + ":" + found.Primary.Attributes["name"], nil
+		return found.Primary.Attributes["product_id"] + ":" + found.Primary.Attributes[attribute], nil
 	}
 }
