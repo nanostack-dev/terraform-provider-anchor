@@ -395,11 +395,15 @@ func (r *licenseSchemaResource) Update(
 		return
 	}
 
+	// Anchor keeps the stored description when the field is omitted, so a removed one is
+	// sent as an empty string.
+	description := plan.Description.ValueString()
+
 	updateResp, err := r.client.UpdateLicenseSchemaWithResponse(
 		ctx,
 		productID,
 		nanoclient.UpdateLicenseSchemaJSONRequestBody{
-			Description: plan.Description.ValueStringPointer(),
+			Description: &description,
 			Fields:      &fields,
 		},
 	)

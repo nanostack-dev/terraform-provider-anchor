@@ -47,8 +47,8 @@ func (p *anchorProvider) Metadata(_ context.Context, _ provider.MetadataRequest,
 
 func (p *anchorProvider) Schema(_ context.Context, _ provider.SchemaRequest, resp *provider.SchemaResponse) {
 	resp.Schema = schema.Schema{
-		Description: "Anchor provider for managing products, product roles, product resource permissions, " +
-			"license schemas, and license templates.",
+		Description: "Anchor provider for managing products, product resource types, product roles, " +
+			"product resource permissions, license schemas, and license templates.",
 		Attributes: map[string]schema.Attribute{
 			"base_url": schema.StringAttribute{
 				Optional:    true,

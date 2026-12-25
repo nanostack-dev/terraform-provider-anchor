@@ -275,19 +275,8 @@ func (r *productPermissionResource) ImportState(
 	req resource.ImportStateRequest,
 	resp *resource.ImportStateResponse,
 ) {
-	parts := strings.Split(req.ID, ":")
-	if len(parts) < 3 || parts[0] == "" || parts[1] == "" {
-		resp.Diagnostics.AddError(
-			"Unexpected Import Identifier",
-			fmt.Sprintf("Expected import identifier with format product_id:permission_name, got: %q", req.ID),
-		)
-		return
-	}
-
-	productID := parts[0]
-	permissionName := strings.Join(parts[1:], ":")
-
-	if strings.TrimSpace(permissionName) == "" {
+	productID, permissionName, _ := strings.Cut(req.ID, ":")
+	if productID == "" || strings.TrimSpace(permissionName) == "" {
 		resp.Diagnostics.AddError(
 			"Unexpected Import Identifier",
 			fmt.Sprintf("Expected import identifier with format product_id:permission_name, got: %q", req.ID),

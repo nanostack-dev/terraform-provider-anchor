@@ -60,8 +60,8 @@ func (r *licenseTemplateResource) Schema(
 	resp.Schema = schema.Schema{
 		Description: "Manages an Anchor license template: a named set of values that satisfies the " +
 			"product's license schema. Every field the schema declares must be set. " +
-			"Destroying this resource archives the template, which cannot be undone — " +
-			"Anchor has no delete for a template, because an organization's license names it. " +
+			"Destroying this resource deletes the template, which Anchor refuses while an " +
+			"organization license names it. " +
 			"Set archived = true to withdraw the tier in place, keeping the resource in state.",
 		Attributes: map[string]schema.Attribute{
 			"id": schema.StringAttribute{
@@ -174,25 +174,27 @@ func (r *licenseTemplateResource) Create(
 		return
 	}
 
-	result := createResp.JSON201
-
-	// A template is always born ACTIVE — the create call has no status field —
-	// so a plan that wants archived = true on day one needs a second call.
-	if !plan.Archived.IsUnknown() && plan.Archived.ValueBool() {
-		archived, diags := r.archive(ctx, productID, result.Id)
-		resp.Diagnostics.Append(diags...)
-		if diags.HasError() {
-			return
-		}
-		result = archived
-	}
+	wantsArchived := plan.Archived.ValueBool()
 
 	// The written values are kept verbatim from the plan. Anchor validates the template
 	// and refuses it, or stores it as sent, so only the identifiers come from the response.
-	plan.ID = types.StringValue(result.Id)
-	plan.ProductID = types.StringValue(result.ProductId)
-	plan.Archived = types.BoolValue(result.Status == nanoclient.LicenseTemplateStatusARCHIVED)
+	plan.ID = types.StringValue(createResp.JSON201.Id)
+	plan.ProductID = types.StringValue(createResp.JSON201.ProductId)
+	plan.Archived = types.BoolValue(false)
+	resp.Diagnostics.Append(resp.State.Set(ctx, &plan)...)
+	if resp.Diagnostics.HasError() || !wantsArchived {
+		return
+	}
 
+	// A template is always born ACTIVE — the create call has no status field —
+	// so a plan that wants archived = true on day one needs a second call. The state
+	// is already written: if this call fails, Terraform still tracks the template.
+	archived, diags := r.archive(ctx, productID, createResp.JSON201.Id)
+	resp.Diagnostics.Append(diags...)
+	if diags.HasError() {
+		return
+	}
+	plan.Archived = types.BoolValue(archived.Status == nanoclient.LicenseTemplateStatusARCHIVED)
 	resp.Diagnostics.Append(resp.State.Set(ctx, &plan)...)
 }
 
@@ -273,6 +275,9 @@ func (r *licenseTemplateResource) Update(
 	}
 
 	name := plan.Name.ValueString()
+	// Anchor keeps the stored description when the field is omitted, so a removed one is
+	// sent as an empty string.
+	description := plan.Description.ValueString()
 
 	updateResp, err := r.client.UpdateLicenseTemplateWithResponse(
 		ctx,
@@ -280,7 +285,7 @@ func (r *licenseTemplateResource) Update(
 		plan.ID.ValueString(),
 		nanoclient.UpdateLicenseTemplateJSONRequestBody{
 			Name:        &name,
-			Description: plan.Description.ValueStringPointer(),
+			Description: &description,
 			Values:      &values,
 		},
 	)

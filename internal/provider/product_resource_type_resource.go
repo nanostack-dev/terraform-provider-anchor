@@ -175,30 +175,34 @@ func (r *productResourceTypeResource) Create(
 		return
 	}
 
-	created := createResp.JSON201
-	// Anchor's create takes no allows_custom_roles: a type starts closed, and
-	// opening it is an update.
-	if plan.AllowsCustomRoles.ValueBool() {
-		allowsCustomRoles := true
-		updateResp, updateErr := r.client.UpdateProductResourceTypeWithResponse(
-			ctx, productID, created.Id,
-			nanoclient.UpdateProductResourceTypeJSONRequestBody{AllowsCustomRoles: &allowsCustomRoles},
-		)
-		if updateErr != nil {
-			resp.Diagnostics.AddError("Unable to Allow Custom Roles on Product Resource Type", updateErr.Error())
-			return
-		}
-		if updateResp.JSON200 == nil {
-			resp.Diagnostics.AddError(
-				"Unable to Allow Custom Roles on Product Resource Type",
-				formatAPIError("update product resource type", updateResp.StatusCode(), updateResp.Body),
-			)
-			return
-		}
-		created = updateResp.JSON200
+	state, diags := productResourceTypeStateFromAPI(ctx, createResp.JSON201)
+	resp.Diagnostics.Append(diags...)
+	resp.Diagnostics.Append(resp.State.Set(ctx, &state)...)
+	if resp.Diagnostics.HasError() || !plan.AllowsCustomRoles.ValueBool() {
+		return
 	}
 
-	state, diags := productResourceTypeStateFromAPI(ctx, created)
+	// Anchor's create takes no allows_custom_roles: a type starts closed, and
+	// opening it is an update. The state is already written: if this call fails,
+	// Terraform still tracks the type.
+	allowsCustomRoles := true
+	updateResp, err := r.client.UpdateProductResourceTypeWithResponse(
+		ctx, productID, createResp.JSON201.Id,
+		nanoclient.UpdateProductResourceTypeJSONRequestBody{AllowsCustomRoles: &allowsCustomRoles},
+	)
+	if err != nil {
+		resp.Diagnostics.AddError("Unable to Allow Custom Roles on Product Resource Type", err.Error())
+		return
+	}
+	if updateResp.JSON200 == nil {
+		resp.Diagnostics.AddError(
+			"Unable to Allow Custom Roles on Product Resource Type",
+			formatAPIError("update product resource type", updateResp.StatusCode(), updateResp.Body),
+		)
+		return
+	}
+
+	state, diags = productResourceTypeStateFromAPI(ctx, updateResp.JSON200)
 	resp.Diagnostics.Append(diags...)
 	resp.Diagnostics.Append(resp.State.Set(ctx, &state)...)
 }

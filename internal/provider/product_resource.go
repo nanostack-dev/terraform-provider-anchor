@@ -9,6 +9,8 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/path"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema"
+	"github.com/hashicorp/terraform-plugin-framework/resource/schema/planmodifier"
+	"github.com/hashicorp/terraform-plugin-framework/resource/schema/stringplanmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 )
 
@@ -43,6 +45,9 @@ func (r *productResource) Schema(_ context.Context, _ resource.SchemaRequest, re
 			"id": schema.StringAttribute{
 				Computed:    true,
 				Description: "Product KSUID.",
+				PlanModifiers: []planmodifier.String{
+					stringplanmodifier.UseStateForUnknown(),
+				},
 			},
 			"name": schema.StringAttribute{
 				Required:    true,
@@ -133,9 +138,10 @@ func (r *productResource) Read(ctx context.Context, req resource.ReadRequest, re
 }
 
 func (r *productResource) Update(ctx context.Context, req resource.UpdateRequest, resp *resource.UpdateResponse) {
-	var plan productResourceModel
+	var plan, prior productResourceModel
 
 	resp.Diagnostics.Append(req.Plan.Get(ctx, &plan)...)
+	resp.Diagnostics.Append(req.State.Get(ctx, &prior)...)
 	if resp.Diagnostics.HasError() {
 		return
 	}
@@ -145,7 +151,7 @@ func (r *productResource) Update(ctx context.Context, req resource.UpdateRequest
 		plan.ID.ValueString(),
 		nanoclient.UpdateProductJSONRequestBody{
 			Name:        plan.Name.ValueString(),
-			Description: stringPtrFromTFValue(plan.Description.ValueString()),
+			Description: clearableStringPtr(plan.Description, prior.Description),
 		},
 	)
 	if err != nil {

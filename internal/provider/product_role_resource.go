@@ -153,7 +153,7 @@ func (r *productRoleResource) Create(ctx context.Context, req resource.CreateReq
 		return
 	}
 
-	state, diags := productRoleStateFromAPI(ctx, createResp.JSON201)
+	state, diags := productRoleStateFromAPI(ctx, createResp.JSON201, plan.Permissions)
 	resp.Diagnostics.Append(diags...)
 	if resp.Diagnostics.HasError() {
 		return
@@ -189,7 +189,7 @@ func (r *productRoleResource) Read(ctx context.Context, req resource.ReadRequest
 		return
 	}
 
-	updatedState, diags := productRoleStateFromAPI(ctx, getResp.JSON200)
+	updatedState, diags := productRoleStateFromAPI(ctx, getResp.JSON200, state.Permissions)
 	resp.Diagnostics.Append(diags...)
 	if resp.Diagnostics.HasError() {
 		return
@@ -307,7 +307,7 @@ func (r *productRoleResource) Update(ctx context.Context, req resource.UpdateReq
 		return
 	}
 
-	state, diags = productRoleStateFromAPI(ctx, getResp.JSON200)
+	state, diags = productRoleStateFromAPI(ctx, getResp.JSON200, plan.Permissions)
 	resp.Diagnostics.Append(diags...)
 	if resp.Diagnostics.HasError() {
 		return
@@ -377,9 +377,12 @@ func (r *productRoleResource) ImportState(
 	resp.Diagnostics.Append(resp.State.SetAttribute(ctx, path.Root("id"), parts[1])...)
 }
 
+// productRoleStateFromAPI keeps the permissions of a role that has none as they were
+// declared: null when the attribute is absent, an empty set when it is empty.
 func productRoleStateFromAPI(
 	ctx context.Context,
 	role *nanoclient.ProductRoleResponse,
+	declared types.Set,
 ) (productRoleResourceModel, diag.Diagnostics) {
 	diags := diag.Diagnostics{}
 
@@ -390,6 +393,9 @@ func productRoleStateFromAPI(
 
 	permissionsSet, setDiags := types.SetValueFrom(ctx, types.StringType, permissions)
 	diags.Append(setDiags...)
+	if len(permissions) == 0 && declared.IsNull() {
+		permissionsSet = declared
+	}
 
 	return productRoleResourceModel{
 		ID:           types.StringValue(role.Id),
