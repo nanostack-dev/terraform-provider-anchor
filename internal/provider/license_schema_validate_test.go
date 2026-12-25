@@ -4,7 +4,10 @@ import (
 	"testing"
 
 	"github.com/hashicorp/terraform-plugin-framework/resource"
+	"github.com/hashicorp/terraform-plugin-framework/resource/schema"
+	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
 	"github.com/hashicorp/terraform-plugin-framework/tfsdk"
+	"github.com/hashicorp/terraform-plugin-framework/types"
 	"github.com/hashicorp/terraform-plugin-go/tftypes"
 )
 
@@ -90,14 +93,40 @@ func TestLicenseSchemaValidateConfig(t *testing.T) {
 	}
 }
 
+func TestLicenseFieldNamesAreValidated(t *testing.T) {
+	for attribute, values := range map[string]map[string]string{
+		"type":        {"LIMIT": "", "limit": "Invalid License Field Type"},
+		"usage_shape": {"GAUGE": "", "COUNTER": "Invalid Usage Shape"},
+	} {
+		validators := licenseSchemaFieldAttributes()[attribute].(schema.StringAttribute).Validators
+		for value, want := range values {
+			var resp validator.StringResponse
+			validators[0].ValidateString(t.Context(), validator.StringRequest{ConfigValue: types.StringValue(value)}, &resp)
+			got := ""
+			if resp.Diagnostics.HasError() {
+				got = resp.Diagnostics[0].Summary()
+			}
+			if got != want {
+				t.Errorf("%s = %q: got error %q, want %q", attribute, value, got, want)
+			}
+		}
+	}
+}
+
 func licenseSchemaConfigValue(t *testing.T, fields []tftypes.Value) tftypes.Value {
 	t.Helper()
 
-	return tftypes.NewValue(licenseSchemaObjectType(), map[string]tftypes.Value{
+	fieldsType := tftypes.Set{ElementType: licenseFieldObjectType().TerraformType(t.Context())}
+	return tftypes.NewValue(tftypes.Object{AttributeTypes: map[string]tftypes.Type{
+		"id":          tftypes.String,
+		"product_id":  tftypes.String,
+		"description": tftypes.String,
+		"fields":      fieldsType,
+	}}, map[string]tftypes.Value{
 		"id":          tftypes.NewValue(tftypes.String, nil),
 		"product_id":  tftypes.NewValue(tftypes.String, "prd_test"),
 		"description": tftypes.NewValue(tftypes.String, nil),
-		"fields":      tftypes.NewValue(tftypes.Set{ElementType: licenseFieldObjectTfType()}, fields),
+		"fields":      tftypes.NewValue(fieldsType, fields),
 	})
 }
 
@@ -111,49 +140,12 @@ func licenseFieldValue(t *testing.T, name, fieldType, usageShape string) tftypes
 		shape = tftypes.NewValue(tftypes.String, usageShape)
 	}
 
-	return tftypes.NewValue(licenseFieldObjectTfType(), map[string]tftypes.Value{
+	objectType := licenseFieldObjectType().TerraformType(t.Context()).(tftypes.Object)
+	return tftypes.NewValue(objectType, map[string]tftypes.Value{
 		"name":        tftypes.NewValue(tftypes.String, name),
 		"type":        tftypes.NewValue(tftypes.String, fieldType),
 		"description": tftypes.NewValue(tftypes.String, nil),
 		"usage_shape": shape,
-		"rules": tftypes.NewValue(tftypes.Object{
-			AttributeTypes: licenseFieldRulesTfTypes(),
-		}, nil),
+		"rules":       tftypes.NewValue(objectType.AttributeTypes["rules"], nil),
 	})
-}
-
-func licenseSchemaObjectType() tftypes.Object {
-	return tftypes.Object{
-		AttributeTypes: map[string]tftypes.Type{
-			"id":          tftypes.String,
-			"product_id":  tftypes.String,
-			"description": tftypes.String,
-			"fields":      tftypes.Set{ElementType: licenseFieldObjectTfType()},
-		},
-	}
-}
-
-func licenseFieldObjectTfType() tftypes.Object {
-	return tftypes.Object{
-		AttributeTypes: map[string]tftypes.Type{
-			"name":        tftypes.String,
-			"type":        tftypes.String,
-			"description": tftypes.String,
-			"usage_shape": tftypes.String,
-			"rules": tftypes.Object{
-				AttributeTypes: licenseFieldRulesTfTypes(),
-			},
-		},
-	}
-}
-
-func licenseFieldRulesTfTypes() map[string]tftypes.Type {
-	return map[string]tftypes.Type{
-		"min":        tftypes.Number,
-		"max":        tftypes.Number,
-		"min_length": tftypes.Number,
-		"max_length": tftypes.Number,
-		"pattern":    tftypes.String,
-		"values":     tftypes.List{ElementType: tftypes.String},
-	}
 }

@@ -3,6 +3,7 @@ package provider
 import (
 	"context"
 	"fmt"
+	"slices"
 	"strings"
 
 	nanoclient "github.com/nanostack-dev/anchor/clients/go"
@@ -12,8 +13,7 @@ import (
 )
 
 var (
-	_ validator.String  = (*licenseFieldTypeValidator)(nil)
-	_ validator.String  = (*licenseUsageShapeValidator)(nil)
+	_ validator.String  = (*oneOfValidator)(nil)
 	_ validator.Object  = (*nonEmptyObjectValidator)(nil)
 	_ planmodifier.Bool = (*preventUnarchiveModifier)(nil)
 )
@@ -36,71 +36,33 @@ func licenseUsageShapeNames() []string {
 	}
 }
 
-type licenseFieldTypeValidator struct{}
-
-func (v licenseFieldTypeValidator) Description(_ context.Context) string {
-	return "value must be one of: " + strings.Join(licenseFieldTypeNames(), ", ")
+// oneOfValidator refuses a string outside names, under the given error summary.
+type oneOfValidator struct {
+	summary string
+	names   []string
 }
 
-func (v licenseFieldTypeValidator) MarkdownDescription(ctx context.Context) string {
+func (v oneOfValidator) Description(_ context.Context) string {
+	return "value must be one of: " + strings.Join(v.names, ", ")
+}
+
+func (v oneOfValidator) MarkdownDescription(ctx context.Context) string {
 	return v.Description(ctx)
 }
 
-func (v licenseFieldTypeValidator) ValidateString(
+func (v oneOfValidator) ValidateString(
 	_ context.Context,
 	req validator.StringRequest,
 	resp *validator.StringResponse,
 ) {
-	if req.ConfigValue.IsNull() || req.ConfigValue.IsUnknown() {
-		return
-	}
-
-	if nanoclient.LicenseFieldType(req.ConfigValue.ValueString()).Valid() {
+	if req.ConfigValue.IsNull() || req.ConfigValue.IsUnknown() || slices.Contains(v.names, req.ConfigValue.ValueString()) {
 		return
 	}
 
 	resp.Diagnostics.AddAttributeError(
 		req.Path,
-		"Invalid License Field Type",
-		fmt.Sprintf(
-			"Expected one of %s, got: %q.",
-			strings.Join(licenseFieldTypeNames(), ", "),
-			req.ConfigValue.ValueString(),
-		),
-	)
-}
-
-type licenseUsageShapeValidator struct{}
-
-func (v licenseUsageShapeValidator) Description(_ context.Context) string {
-	return "value must be one of: " + strings.Join(licenseUsageShapeNames(), ", ")
-}
-
-func (v licenseUsageShapeValidator) MarkdownDescription(ctx context.Context) string {
-	return v.Description(ctx)
-}
-
-func (v licenseUsageShapeValidator) ValidateString(
-	_ context.Context,
-	req validator.StringRequest,
-	resp *validator.StringResponse,
-) {
-	if req.ConfigValue.IsNull() || req.ConfigValue.IsUnknown() {
-		return
-	}
-
-	if nanoclient.UsageShape(req.ConfigValue.ValueString()).Valid() {
-		return
-	}
-
-	resp.Diagnostics.AddAttributeError(
-		req.Path,
-		"Invalid Usage Shape",
-		fmt.Sprintf(
-			"Expected one of %s, got: %q.",
-			strings.Join(licenseUsageShapeNames(), ", "),
-			req.ConfigValue.ValueString(),
-		),
+		v.summary,
+		fmt.Sprintf("Expected one of %s, got: %q.", strings.Join(v.names, ", "), req.ConfigValue.ValueString()),
 	)
 }
 

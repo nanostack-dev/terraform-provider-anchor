@@ -1,5 +1,21 @@
 # Changelog
 
+## Unreleased
+
+### Fixes
+
+- `anchor_product` can be updated: the update sent an empty product ID, so every rename
+  or description change failed.
+- Removing `description` from `anchor_product`, `anchor_license_schema` or
+  `anchor_license_template` clears it in Anchor. Before, Anchor kept the old text and the
+  same change came back on every plan.
+- `anchor_product_role` without `permissions` no longer fails with an inconsistent result
+  after apply.
+- `anchor_license_template` created with `archived = true` and
+  `anchor_product_resource_type` created with `allows_custom_roles = true` stay in state
+  when their second API call fails. Before, the next apply tried to create them again.
+- `anchor_product_permission` imports a permission whose name has no colon.
+
 ## 0.5.0 (2026-11-01)
 
 ### Features

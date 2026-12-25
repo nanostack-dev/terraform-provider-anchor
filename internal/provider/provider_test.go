@@ -38,11 +38,6 @@ func testAccPreCheck(t *testing.T) {
 func testAccClient(t *testing.T) *nanoclient.ClientWithResponses {
 	t.Helper()
 
-	baseURL := os.Getenv("ANCHOR_BASE_URL")
-	if baseURL == "" {
-		baseURL = "https://anchorapi.nanostack.dev"
-	}
-
 	editors := make([]nanoclient.RequestEditorFn, 0, 2)
 	if token := os.Getenv("ANCHOR_TOKEN"); token != "" {
 		editors = append(editors, func(_ context.Context, req *http.Request) error {
@@ -51,10 +46,25 @@ func testAccClient(t *testing.T) *nanoclient.ClientWithResponses {
 		})
 	}
 	if apiKey := os.Getenv("ANCHOR_API_KEY"); apiKey != "" {
-		editors = append(editors, func(_ context.Context, req *http.Request) error {
-			req.Header.Set("X-Product-Api-Key", apiKey)
-			return nil
-		})
+		editors = append(editors, testAccAPIKeyEditor(apiKey))
+	}
+
+	return testAccBuildClient(t, editors...)
+}
+
+func testAccAPIKeyEditor(apiKey string) nanoclient.RequestEditorFn {
+	return func(_ context.Context, req *http.Request) error {
+		req.Header.Set("X-Product-Api-Key", apiKey)
+		return nil
+	}
+}
+
+func testAccBuildClient(t *testing.T, editors ...nanoclient.RequestEditorFn) *nanoclient.ClientWithResponses {
+	t.Helper()
+
+	baseURL := os.Getenv("ANCHOR_BASE_URL")
+	if baseURL == "" {
+		baseURL = "https://anchorapi.nanostack.dev"
 	}
 
 	client, err := nanoclient.NewClientWithConfig(nanoclient.Config{
@@ -66,11 +76,6 @@ func testAccClient(t *testing.T) *nanoclient.ClientWithResponses {
 	}
 
 	return client
-}
-
-func testAccContext(t *testing.T) context.Context {
-	t.Helper()
-	return t.Context()
 }
 
 // testAccProductAPIKeyClient mints a fresh product API key scoped to permissions and
@@ -85,7 +90,7 @@ func testAccProductAPIKeyClient(
 	t.Helper()
 
 	keyResp, err := testAccClient(t).CreateProductAPIKeyWithResponse(
-		testAccContext(t), productID,
+		t.Context(), productID,
 		nanoclient.CreateProductAPIKeyJSONRequestBody{
 			Name:        acctest.RandomWithPrefix("tfacc-key"),
 			Permissions: permissions,
@@ -98,25 +103,7 @@ func testAccProductAPIKeyClient(
 		t.Fatalf("create product API key: status %d: %s", keyResp.StatusCode(), keyResp.Body)
 	}
 
-	baseURL := os.Getenv("ANCHOR_BASE_URL")
-	if baseURL == "" {
-		baseURL = "https://anchorapi.nanostack.dev"
-	}
-
-	client, err := nanoclient.NewClientWithConfig(nanoclient.Config{
-		BaseURL: baseURL,
-		RequestEditors: []nanoclient.RequestEditorFn{
-			func(_ context.Context, req *http.Request) error {
-				req.Header.Set("X-Product-Api-Key", keyResp.JSON201.Value)
-				return nil
-			},
-		},
-	})
-	if err != nil {
-		t.Fatalf("build product API key client: %v", err)
-	}
-
-	return client
+	return testAccBuildClient(t, testAccAPIKeyEditor(keyResp.JSON201.Value))
 }
 
 // testAccCaptureAttr copies an attribute out of the Terraform state into target, so a
